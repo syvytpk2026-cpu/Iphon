@@ -1,0 +1,88 @@
+name: Build NEXUS GLASS UI APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**.zip'
+      - '**.gradle'
+      - '**.kt'
+      - '**.xml'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Find or extract Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_FILE=""
+          if [[ -f "settings.gradle" && -f "app/build.gradle" ]]; then
+            PROJECT_FILE="settings.gradle"
+          else
+            mkdir -p "$RUNNER_TEMP/nexus-source"
+            ZIP_FILE="NexusGlassUI_V4_Project.zip"
+            if [[ ! -f "$ZIP_FILE" ]]; then
+              ZIP_FILE="$(find . -maxdepth 2 -type f -iname '*.zip' -not -path './.git/*' | sort | head -n 1 || true)"
+            fi
+            if [[ -n "$ZIP_FILE" && -f "$ZIP_FILE" ]]; then
+              echo "Extracting archive: $ZIP_FILE"
+              unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/nexus-source"
+              PROJECT_FILE="$(find "$RUNNER_TEMP/nexus-source" -maxdepth 6 -type f -name 'settings.gradle' | head -n 1 || true)"
+            else
+              PROJECT_FILE="$(find . -maxdepth 6 -type f -name 'settings.gradle' -not -path './.git/*' | head -n 1 || true)"
+            fi
+          fi
+          if [[ -z "$PROJECT_FILE" ]]; then
+            echo "ERROR: settings.gradle was not found. Upload NexusGlassUI_V4_Project.zip to the repository root, or upload the extracted project folders."
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          if [[ ! -f "$PROJECT_DIR/app/build.gradle" ]]; then
+            echo "ERROR: app/build.gradle was not found beside $PROJECT_FILE"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project found at: $PROJECT_DIR"
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle --no-daemon clean assembleDebug
+          mkdir -p "$RUNNER_TEMP/nexus-artifact"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/nexus-artifact/NexusGlassUI-debug.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexusGlassUI-V4-APK
+          path: ${{ runner.temp }}/nexus-artifact/NexusGlassUI-debug.apk
+          if-no-files-found: error
+          
