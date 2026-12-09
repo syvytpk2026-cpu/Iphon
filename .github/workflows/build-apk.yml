@@ -26,15 +26,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Install SDK packages directly and accept licenses non-interactively.
-      # This avoids setup-android invoking sdkmanager's interactive license prompt.
-      - name: Install Android SDK packages
-        uses: android-actions/setup-android@v3
+      # Use v4; v3 in the previous workflow was the action shown failing in the log.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platforms;android-35
-            build-tools;35.0.0
           accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools'
+
+      - name: Install Android SDK Platform 35 and Build Tools
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
